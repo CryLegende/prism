@@ -30,6 +30,7 @@ import org.bukkit.event.inventory.InventoryMoveItemEvent;
 import org.prism_mc.prism.loader.services.configuration.ConfigurationService;
 import org.prism_mc.prism.paper.actions.types.PaperActionTypeRegistry;
 import org.prism_mc.prism.paper.listeners.AbstractListener;
+import org.prism_mc.prism.paper.services.airtags.Airtags;
 import org.prism_mc.prism.paper.services.expectations.ExpectationService;
 import org.prism_mc.prism.paper.services.recording.PaperRecordingService;
 
@@ -58,36 +59,53 @@ public class InventoryMoveItemListener extends AbstractListener implements Liste
      */
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onInventoryMoveItem(final InventoryMoveItemEvent event) {
-        if (event.getInitiator().getHolder() instanceof BlockState initiatorBlockState) {
-            if (
-                event.getSource().getHolder() instanceof BlockState sourceBlockState &&
-                !sourceBlockState.getType().equals(Material.HOPPER)
-            ) {
-                if (shouldRecordItem(configurationService.prismConfig().actions().hopperRemove(), event.getItem())) {
-                    recordItemActivity(
-                        PaperActionTypeRegistry.HOPPER_REMOVE,
-                        sourceBlockState.getLocation(),
-                        initiatorBlockState,
-                        event.getItem(),
-                        event.getItem().getAmount()
-                    );
-                }
-            }
+        // Decide what may be recorded before touching any holder: on a block inventory, getHolder()
+        // builds a full block state snapshot, and this event fires for every hopper transfer.
+        final var actions = configurationService.prismConfig().actions();
+        boolean recordRemove = actions.hopperRemove();
+        boolean recordInsert = actions.hopperInsert();
 
-            if (
-                event.getDestination().getHolder() instanceof BlockState destBlockState &&
-                !destBlockState.getType().equals(Material.HOPPER)
-            ) {
-                if (shouldRecordItem(configurationService.prismConfig().actions().hopperInsert(), event.getItem())) {
-                    recordItemActivity(
-                        PaperActionTypeRegistry.HOPPER_INSERT,
-                        destBlockState.getLocation(),
-                        initiatorBlockState,
-                        event.getItem(),
-                        event.getItem().getAmount()
-                    );
-                }
-            }
+        if (!recordRemove || !recordInsert) {
+            // Airtagged items are recorded even when the action is disabled (see shouldRecordItem)
+            final boolean airtagged = Airtags.has(event.getItem());
+            recordRemove = recordRemove || airtagged;
+            recordInsert = recordInsert || airtagged;
+        }
+
+        if (!recordRemove && !recordInsert) {
+            return;
+        }
+
+        if (!(event.getInitiator().getHolder() instanceof BlockState initiatorBlockState)) {
+            return;
+        }
+
+        if (
+            recordRemove &&
+            event.getSource().getHolder() instanceof BlockState sourceBlockState &&
+            !sourceBlockState.getType().equals(Material.HOPPER)
+        ) {
+            recordItemActivity(
+                PaperActionTypeRegistry.HOPPER_REMOVE,
+                sourceBlockState.getLocation(),
+                initiatorBlockState,
+                event.getItem(),
+                event.getItem().getAmount()
+            );
+        }
+
+        if (
+            recordInsert &&
+            event.getDestination().getHolder() instanceof BlockState destBlockState &&
+            !destBlockState.getType().equals(Material.HOPPER)
+        ) {
+            recordItemActivity(
+                PaperActionTypeRegistry.HOPPER_INSERT,
+                destBlockState.getLocation(),
+                initiatorBlockState,
+                event.getItem(),
+                event.getItem().getAmount()
+            );
         }
     }
 }
