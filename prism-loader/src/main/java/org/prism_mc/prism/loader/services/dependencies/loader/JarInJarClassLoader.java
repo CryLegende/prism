@@ -60,6 +60,48 @@ public class JarInJarClassLoader extends URLClassLoader {
      */
     public JarInJarClassLoader(ClassLoader loaderClassLoader, String jarResourcePath) throws LoadingException {
         super(new URL[] { extractJar(loaderClassLoader, jarResourcePath) }, loaderClassLoader);
+        this.loaderJar = loaderClassLoader instanceof URLClassLoader urlLoader ? urlLoader : null;
+        this.server = loaderClassLoader.getParent();
+    }
+
+    /**
+     * The loader plugin's own classloader, when it can tell which classes its jar holds.
+     */
+    private final URLClassLoader loaderJar;
+
+    /**
+     * The classloader of the server, parent of the loader plugin's classloader.
+     */
+    private final ClassLoader server;
+
+    /**
+     * Loads the classes of the inner jar and of the downloaded libraries without asking every other plugin first.
+     *
+     * <p>Delegating to the platform's plugin classloader makes it look a class it does not hold up in every
+     * other plugin, several exceptions per plugin, before this classloader is asked: with ~200 plugins the first
+     * use of a few hundred library classes froze the server for about two seconds. The order is kept where it
+     * matters: a class the server provides, or one of the loader jar, still comes from there.</p>
+     */
+    @Override
+    protected Class<?> loadClass(String name, boolean resolve) throws ClassNotFoundException {
+        String path = name.replace('.', '/').concat(".class");
+        if (server == null || loaderJar == null || findResource(path) == null || loaderJar.findResource(path) != null) {
+            return super.loadClass(name, resolve);
+        }
+        synchronized (getClassLoadingLock(name)) {
+            Class<?> result = findLoadedClass(name);
+            if (result == null) {
+                try {
+                    result = server.loadClass(name);
+                } catch (ClassNotFoundException notOnServer) {
+                    result = findClass(name);
+                }
+            }
+            if (resolve) {
+                resolveClass(result);
+            }
+            return result;
+        }
     }
 
     /**

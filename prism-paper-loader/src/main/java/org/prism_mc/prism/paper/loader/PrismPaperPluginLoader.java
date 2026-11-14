@@ -101,7 +101,24 @@ public class PrismPaperPluginLoader extends JavaPlugin implements PluginLoader {
 
         // Call onEnable in the bootstrapper
         this.prismBootstrap.onEnable();
+
+        // The first recorded action initialises PaperAction and its object mapper, a few hundred classes:
+        // do it now on another thread instead of in the tick of the first player or piston that acts
+        Thread warmUp = new Thread(() -> {
+            try {
+                Class.forName(WARM_UP_CLASS, true, loader);
+            } catch (Throwable e) {
+                getLogger().warning("Could not preload " + WARM_UP_CLASS + ": " + e);
+            }
+        }, "Prism warm-up");
+        warmUp.setDaemon(true);
+        warmUp.start();
     }
+
+    /**
+     * The class whose static initialiser the first recorded action would otherwise pay for.
+     */
+    private static final String WARM_UP_CLASS = "org.prism_mc.prism.paper.actions.PaperAction";
 
     @Override
     public void onDisable() {
