@@ -75,7 +75,7 @@ public class InventoryDragListener extends AbstractListener implements Listener 
         }
 
         // Ignore player's working only with their own inventory
-        if (event.getInventory().getHolder() instanceof Player other && other.equals(player)) {
+        if (event.getInventory().getHolder(false) instanceof Player other && other.equals(player)) {
             return;
         }
 

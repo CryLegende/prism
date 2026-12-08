@@ -87,7 +87,7 @@ public class InventoryClickListener extends AbstractListener implements Listener
 
         // Ignore inventories without a holder - smithing tables, etc.
         // Things that have a UI but do not actually store items.
-        if (event.getInventory().getHolder() == null) {
+        if (event.getInventory().getHolder(false) == null) {
             return;
         }
 
@@ -105,7 +105,7 @@ public class InventoryClickListener extends AbstractListener implements Listener
         // Ignore non-players or player's working only within their own inventory
         if (
             !(event.getWhoClicked() instanceof Player player) ||
-            (event.getInventory().getHolder() instanceof Player other && other.equals(player))
+            (event.getInventory().getHolder(false) instanceof Player other && other.equals(player))
         ) {
             return;
         }
